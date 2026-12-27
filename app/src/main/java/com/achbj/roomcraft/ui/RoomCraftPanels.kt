@@ -29,6 +29,7 @@ import com.achbj.roomcraft.model.AuditSeverity
 import com.achbj.roomcraft.model.CatalogItem
 import com.achbj.roomcraft.model.DesignGoal
 import com.achbj.roomcraft.model.FurnitureCatalog
+import com.achbj.roomcraft.model.PhysicsTelemetry
 import com.achbj.roomcraft.model.PlacedItem
 import com.achbj.roomcraft.model.RoomPreset
 import com.achbj.roomcraft.model.RoomPresets
@@ -51,7 +52,7 @@ fun StudioConsolePanel(
     items: List<PlacedItem>,
     selectedItemId: String?,
     totalBudgetEur: Int,
-    physicsEnabled: Boolean,
+    physicsTelemetry: PhysicsTelemetry,
     onSelectPreset: (RoomPreset) -> Unit,
     onSpawnCatalogItem: (CatalogItem) -> Unit,
     onSelectItem: (String) -> Unit,
@@ -61,6 +62,7 @@ fun StudioConsolePanel(
     onDeleteSelected: () -> Unit,
     onTogglePhysics: () -> Unit,
     onDropPhysicsTest: () -> Unit,
+    onImpulsePhysicsTest: () -> Unit,
 ) {
     val selected = items.firstOrNull { it.id == selectedItemId }
     val selectedCatalog = selected?.let { FurnitureCatalog.get(it.catalogId) }
@@ -114,26 +116,73 @@ fun StudioConsolePanel(
             }
         }
 
-        // Real Rigid-Body Physics bar
-        SectionTitle("Real Physics Simulation (9.81 m/s²)")
+        // Real Rigid-Body Physics bar + live telemetry readout
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle("Real Physics (-9.81 m/s²)")
+            SelectableChip(
+                label = if (physicsTelemetry.enabled) "Mode: Live" else "Mode: Snap",
+                selected = physicsTelemetry.enabled,
+                contentDesc = "Toggle Live Rigid Body Physics",
+                onClick = onTogglePhysics,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(ChipShape)
+                .background(PicoTheme.colorScheme.fillSecondary)
+                .border(1.dp, PicoTheme.colorScheme.dividerLine, ChipShape)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${physicsTelemetry.dynamicBodyCount} dynamic · ${"%.0f".format(physicsTelemetry.totalMassKg)} kg",
+                style = PicoTheme.typography.bodySmall,
+                color = PicoTheme.colorScheme.labelSecondary,
+            )
+            val stateLabel = when {
+                !physicsTelemetry.enabled -> "Kinematic Snap"
+                physicsTelemetry.isSettled -> "Settled · 0.00 m/s"
+                else -> "Active · ${"%.2f".format(physicsTelemetry.peakSpeedMs)} m/s"
+            }
+            Text(
+                text = stateLabel,
+                style = PicoTheme.typography.labelMedium,
+                color = if (physicsTelemetry.enabled && !physicsTelemetry.isSettled) {
+                    PicoTheme.colorScheme.alert
+                } else {
+                    PicoTheme.colorScheme.interaction
+                },
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SelectableChip(
-                label = if (physicsEnabled) "Physics: Live" else "Physics: Snap",
-                selected = physicsEnabled,
-                modifier = Modifier.weight(1f),
-                contentDesc = "Toggle Live Rigid Body Physics",
-                onClick = onTogglePhysics,
-            )
-            SelectableChip(
-                label = "Gravity Drop Test",
-                selected = false,
-                modifier = Modifier.weight(1f),
-                contentDesc = "Trigger Gravity Drop Test",
+            Button(
                 onClick = onDropPhysicsTest,
-            )
+                size = ButtonDefaults.Regular,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Trigger Gravity Drop Test" },
+            ) {
+                Text("Gravity Drop")
+            }
+            Button(
+                onClick = onImpulsePhysicsTest,
+                size = ButtonDefaults.Regular,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Trigger Stability Impulse Test" },
+            ) {
+                Text("Impulse Test")
+            }
         }
 
         // Furniture spawn catalog
@@ -265,7 +314,7 @@ fun AiCopilotPanel(
     onFocusItem: (String) -> Unit,
 ) {
     val scoreColor = when {
-        audit.score >= 85 -> PicoTheme.colorScheme.passable
+        audit.score >= 85 -> PicoTheme.colorScheme.interaction
         audit.score >= 65 -> PicoTheme.colorScheme.alert
         else -> PicoTheme.colorScheme.error
     }
@@ -302,15 +351,14 @@ fun AiCopilotPanel(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(scoreColor.copy(alpha = 0.22f))
-                    .border(1.dp, scoreColor, RoundedCornerShape(14.dp))
+                    .background(scoreColor)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "${audit.score}/100",
                     style = PicoTheme.typography.titleMedium,
-                    color = scoreColor,
+                    color = PicoTheme.colorScheme.labelPrimaryLight,
                     fontWeight = FontWeight.Bold,
                 )
             }

@@ -244,9 +244,9 @@ object SpatialAuditEngine {
                     z = deskZ + 0.69f,
                     yawDeg = (deskYaw + 180f) % 360f,
                 )
-                "floor_lamp" -> item.copy(x = deskX - 1.24f, y = 0.0f, z = deskZ + 0.07f, yawDeg = 42f)
-                "bookshelf" -> item.copy(x = deskX + 1.50f, y = 0.0f, z = deskZ - 0.07f, yawDeg = -22f)
-                "potted_plant" -> item.copy(x = deskX - 1.48f, y = 0.0f, z = deskZ + 0.89f, yawDeg = 12f)
+                "floor_lamp" -> item.copy(x = deskX - 1.20f, y = 0.0f, z = deskZ + 0.09f, yawDeg = 42f)
+                "bookshelf" -> item.copy(x = deskX + 1.48f, y = 0.0f, z = deskZ - 0.05f, yawDeg = -22f)
+                "potted_plant" -> item.copy(x = deskX - 1.52f, y = 0.0f, z = deskZ + 0.95f, yawDeg = 12f)
                 "acoustic_panel" -> item.copy(x = deskX, y = 1.24f, z = deskZ - 0.42f, yawDeg = deskYaw)
                 else -> {
                     val slotX = -1.2f + (extraIndex++ % 4) * 0.8f

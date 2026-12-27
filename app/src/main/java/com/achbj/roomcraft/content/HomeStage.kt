@@ -23,6 +23,7 @@ import com.achbj.roomcraft.model.AuditSeverity
 import com.achbj.roomcraft.model.CatalogItem
 import com.achbj.roomcraft.model.DesignGoal
 import com.achbj.roomcraft.model.FurnitureCatalog
+import com.achbj.roomcraft.model.PhysicsTelemetry
 import com.achbj.roomcraft.model.PlacedItem
 import com.achbj.roomcraft.model.RoomPresets
 import com.achbj.roomcraft.ui.AiCopilotPanel
@@ -65,6 +66,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private const val TAG = "RoomCraftStage"
 
@@ -75,6 +77,7 @@ private const val TAG = "RoomCraftStage"
  */
 private class RoomSceneController {
     var root: Entity? = null
+    var physicsRoot: Entity? = null
     var floorCollider: Entity? = null
     val furnitureEntities = linkedMapOf<String, Entity>()
     val furnitureCatalogIds = mutableMapOf<String, String>()
@@ -88,7 +91,7 @@ private class RoomSceneController {
     var convertDeltaToMeters: ((Offset3D) -> Vector3)? = null
 
     fun ensureStaticFloorCollider() {
-        val sceneRoot = root ?: return
+        val worldRoot = physicsRoot ?: root ?: return
         if (floorCollider != null) return
         try {
             val floor = Entity().apply {
@@ -103,8 +106,10 @@ private class RoomSceneController {
                         collisionResponseMode = CollisionResponseMode.COLLIDER_FULL,
                     ),
                 )
+                floorShape.close()
+                floorMat.close()
             }
-            sceneRoot.addChild(floor)
+            worldRoot.addChild(floor)
             floorCollider = floor
         } catch (e: Exception) {
             Log.e(TAG, "Failed creating static room floor collider", e)
@@ -126,19 +131,18 @@ private class RoomSceneController {
         furnitureEntities.forEach { (id, entity) ->
             val catId = furnitureCatalogIds[id] ?: return@forEach
             val cat = FurnitureCatalog.get(catId)
-            val rb = entity.components[RigidBodyComponent::class.java] ?: return@forEach
             val mode = if (dynamicEnabled && cat.isDynamicPhysics) {
                 RigidBodyMode.DYNAMIC
             } else {
                 RigidBodyMode.KINEMATIC
             }
-            rb.rigidBodyMode = mode
-            rb.isAffectedByGravity = (mode == RigidBodyMode.DYNAMIC)
+            entity.components.set(buildRigidBody(cat, mode))
             zeroVelocity(entity)
         }
     }
 
-    fun triggerGravityDrop(dropHeightM: Float = 0.38f) {
+    fun triggerGravityDrop(dropHeightM: Float = 0.65f) {
+        var count = 0
         furnitureEntities.forEach { (id, entity) ->
             val catId = furnitureCatalogIds[id] ?: return@forEach
             val cat = FurnitureCatalog.get(catId)
@@ -146,20 +150,91 @@ private class RoomSceneController {
             val tf = entity.components[TransformComponent::class.java] ?: return@forEach
             val pos = tf.position
             val baseFloorY = if (catId == "monitor_rig") 0.754f else 0.0f
-            tf.setPosition(Vector3(pos.x, max(pos.y, baseFloorY) + dropHeightM, pos.z))
-            val rb = entity.components[RigidBodyComponent::class.java]
-            rb?.rigidBodyMode = RigidBodyMode.DYNAMIC
-            rb?.isAffectedByGravity = true
+            val targetY = max(pos.y, baseFloorY) + dropHeightM
+            // Briefly switch KINEMATIC to teleport cleanly above floor/desk, then re-attach DYNAMIC rigid body
+            entity.components.set(buildRigidBody(cat, RigidBodyMode.KINEMATIC))
+            tf.setPosition(Vector3(pos.x, targetY, pos.z))
+            entity.components.set(buildRigidBody(cat, RigidBodyMode.DYNAMIC))
+            entity.components.set(
+                PhysicsVelocityComponent(
+                    linearVelocity = Vector3(0f, -0.25f, 0f),
+                    angularVelocity = Vector3(0f, 0f, 0f),
+                ),
+            )
+            count++
+            Log.i(TAG, "GravityDrop dispatched: $id (${cat.massKg}kg) -> y=$targetY")
+        }
+        Log.i(TAG, "GravityDrop complete on $count dynamic entities")
+    }
+
+    /**
+     * Applies a real Newton's 2nd-law lateral impulse (Δv = J / m) across dynamic furniture
+     * so heavier items (32 kg shelf) resist motion while lighter items hop, slide, spin, and settle.
+     */
+    fun triggerStabilityImpulse(impulseNs: Float = 38.0f, directionSign: Float = 1f) {
+        var idx = 0
+        furnitureEntities.forEach { (id, entity) ->
+            val catId = furnitureCatalogIds[id] ?: return@forEach
+            val cat = FurnitureCatalog.get(catId)
+            if (!cat.isDynamicPhysics) return@forEach
+            val tf = entity.components[TransformComponent::class.java] ?: return@forEach
+            val pos = tf.position
+            val isMonitor = catId == "monitor_rig"
+            val baseFloorY = if (isMonitor) 0.754f else 0.0f
+            val liftY = max(pos.y, baseFloorY) + (if (isMonitor) 0.04f else 0.10f)
+            // Wake sleeping rigid body with a small kinematic lift then re-attach DYNAMIC + impulse velocity
+            entity.components.set(buildRigidBody(cat, RigidBodyMode.KINEMATIC))
+            tf.setPosition(Vector3(pos.x, liftY, pos.z))
+            entity.components.set(buildRigidBody(cat, RigidBodyMode.DYNAMIC))
+            // Keep monitor gently nudged on top of desk slab; give floor items crisp mass-scaled impulse
+            val effectiveImpulse = if (isMonitor) impulseNs * 0.12f else impulseNs
+            val speedMag = (effectiveImpulse / max(cat.massKg, 1f)).coerceIn(0.32f, 3.20f)
+            val sign = if (idx % 2 == 0) directionSign else -directionSign
+            val vx = speedMag * sign * (if (isMonitor) 0.40f else 0.90f)
+            val vz = speedMag * (if (catId == "ergonomic_chair") 0.65f else if (idx % 2 == 0) 0.42f else -0.36f)
+            val vy = if (isMonitor) 0.35f else 1.25f
+            val yawRate = sign * (2.6f / max(cat.massKg / 10f, 0.7f)).coerceIn(0.45f, 2.8f)
+            entity.components.set(
+                PhysicsVelocityComponent(
+                    linearVelocity = Vector3(vx, vy, vz),
+                    angularVelocity = Vector3(0f, yawRate, 0f),
+                ),
+            )
+            Log.i(TAG, "Impulse dispatched: $id (${cat.massKg}kg) v=($vx,$vy,$vz) yaw=$yawRate")
+            idx++
+        }
+    }
+
+    fun applyItemsDirectly(targetItems: List<PlacedItem>) {
+        targetItems.forEach { item ->
+            val entity = furnitureEntities[item.id] ?: return@forEach
+            applyTransform(entity, item.x, item.y, item.z, item.yawDeg, item.scale)
             zeroVelocity(entity)
         }
     }
 
+    fun samplePeakDynamicSpeed(): Float {
+        var maxSpeed = 0f
+        furnitureEntities.forEach { (id, entity) ->
+            val catId = furnitureCatalogIds[id] ?: return@forEach
+            if (!FurnitureCatalog.get(catId).isDynamicPhysics) return@forEach
+            val vel = entity.components[PhysicsVelocityComponent::class.java] ?: return@forEach
+            val v = vel.linearVelocity
+            if (v.x.isFinite() && v.y.isFinite() && v.z.isFinite()) {
+                val speed = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+                if (speed > maxSpeed) maxSpeed = speed
+            }
+        }
+        return maxSpeed
+    }
+
     /**
-     * Reads back live rigid-body positions so UI audit score, 3D pins, and selection ring
-     * follow real physics motion when objects drop or collide.
+     * Reads back live rigid-body positions and computes real finite-difference peak speed (m/s)
+     * so UI audit score, velocity HUD, 3D pins, and selection ring follow real physics motion.
      */
-    fun readBackDynamicPoses(currentItems: List<PlacedItem>): List<PlacedItem>? {
+    fun readBackDynamicPoses(currentItems: List<PlacedItem>, dtSec: Float = 0.085f): Pair<List<PlacedItem>?, Float> {
         var changed = false
+        var peakSpeed = 0f
         val updated = currentItems.map { item ->
             val cat = FurnitureCatalog.get(item.catalogId)
             if (!cat.isDynamicPhysics) return@map item
@@ -172,7 +247,13 @@ private class RoomSceneController {
             val cx = pos.x.coerceIn(-2.2f, 2.2f)
             val cy = pos.y.coerceIn(0.0f, 2.5f)
             val cz = pos.z.coerceIn(-3.6f, -1.0f)
-            val moved = abs(cx - item.x) > 0.015f || abs(cy - item.y) > 0.015f || abs(cz - item.z) > 0.015f ||
+            val dx = cx - item.x
+            val dy = cy - item.y
+            val dz = cz - item.z
+            val stepDist = sqrt(dx * dx + dy * dy + dz * dz)
+            val speed = stepDist / max(dtSec, 0.016f)
+            if (speed > peakSpeed) peakSpeed = speed
+            val moved = abs(dx) > 0.012f || abs(dy) > 0.012f || abs(dz) > 0.012f ||
                 abs(yaw - item.yawDeg) > 1.5f
             if (moved) {
                 changed = true
@@ -181,7 +262,7 @@ private class RoomSceneController {
                 item
             }
         }
-        return if (changed) updated else null
+        return (if (changed) updated else null) to peakSpeed
     }
 
     fun syncScene(
@@ -195,6 +276,7 @@ private class RoomSceneController {
         writeTransformsToPhysics: Boolean,
     ) {
         val sceneRoot = root ?: return
+        val worldRoot = physicsRoot ?: sceneRoot
         ensureStaticFloorCollider()
         val desiredIds = items.map { it.id }.toSet()
 
@@ -231,7 +313,7 @@ private class RoomSceneController {
                         applyTransform(entity, item.x, item.y, item.z, item.yawDeg, item.scale)
                         attachPhysicsAndInteraction(entity, cat, physicsEnabled)
                         entity.enableGroundShadowsHierarchy()
-                        sceneRoot.addChild(entity)
+                        worldRoot.addChild(entity)
                         furnitureEntities[item.id] = entity
                         loaded = null
                     } catch (c: CancellationException) {
@@ -398,6 +480,8 @@ private class RoomSceneController {
         ergoZoneEntity = null
         floorCollider?.destroy(true)
         floorCollider = null
+        physicsRoot?.destroy(true)
+        physicsRoot = null
         root?.destroy(true)
         root = null
         convertDeltaToMeters = null
@@ -415,9 +499,9 @@ private fun attachPhysicsAndInteraction(
     ).offsetByTranslation(Vector3(0f, cat.heightM * 0.5f, 0f))
 
     val material = PhysicsMaterialResource(
-        /* staticFriction = */ 0.72f,
-        /* dynamicFriction = */ 0.62f,
-        /* restitution = */ 0.06f,
+        /* staticFriction = */ 0.55f,
+        /* dynamicFriction = */ 0.42f,
+        /* restitution = */ 0.14f,
     )
     entity.components.set(
         CollisionComponent(
@@ -426,35 +510,38 @@ private fun attachPhysicsAndInteraction(
             collisionResponseMode = CollisionResponseMode.COLLIDER_FULL,
         ),
     )
+    boxShape.close()
+    material.close()
     entity.components.set(InteractableComponent())
     entity.components.set(HoverEffectComponent())
 
     // 2. Native RigidBodyComponent with upright pitch/roll locking (stays realistically upright!)
+    val bodyMode = if (physicsEnabled && cat.isDynamicPhysics) {
+        RigidBodyMode.DYNAMIC
+    } else {
+        RigidBodyMode.KINEMATIC
+    }
+    entity.components.set(buildRigidBody(cat, bodyMode))
+    entity.components.set(PhysicsVelocityComponent(Vector3(0f, 0f, 0f), Vector3(0f, 0f, 0f)))
+}
+
+private fun buildRigidBody(cat: CatalogItem, mode: RigidBodyMode): RigidBodyComponent {
     val massProps = MassProperties(
         cat.massKg,
         Vector3(cat.massKg * 0.15f, cat.massKg * 0.12f, cat.massKg * 0.15f),
         Vector3(0f, cat.heightM * 0.35f, 0f),
         com.pico.spatial.core.math.Quat.identity(),
     )
-    val bodyMode = if (physicsEnabled && cat.isDynamicPhysics) {
-        RigidBodyMode.DYNAMIC
-    } else {
-        RigidBodyMode.KINEMATIC
-    }
-    val rb = RigidBodyComponent(massProps, bodyMode).apply {
-        isAffectedByGravity = (bodyMode == RigidBodyMode.DYNAMIC)
+    return RigidBodyComponent(massProps, mode).apply {
+        isAffectedByGravity = (mode == RigidBodyMode.DYNAMIC)
         isRotationLocked = Bool3(true, false, true)
-        linearDamping = 2.4f
-        angularDamping = 3.8f
+        linearDamping = 1.15f
+        angularDamping = 3.0f
     }
-    entity.components.set(rb)
-    entity.components.set(PhysicsVelocityComponent(Vector3(0f, 0f, 0f), Vector3(0f, 0f, 0f)))
 }
 
 private fun zeroVelocity(entity: Entity) {
-    val vel = entity.components[PhysicsVelocityComponent::class.java] ?: return
-    vel.linearVelocity = Vector3(0f, 0f, 0f)
-    vel.angularVelocity = Vector3(0f, 0f, 0f)
+    entity.components.set(PhysicsVelocityComponent(Vector3(0f, 0f, 0f), Vector3(0f, 0f, 0f)))
 }
 
 private fun Entity.enableGroundShadowsHierarchy() {
@@ -501,6 +588,9 @@ fun HomeStage() {
     var showPins by remember { mutableStateOf(true) }
     var showZones by remember { mutableStateOf(true) }
     var physicsEnabled by remember { mutableStateOf(true) }
+    var dropTestCount by remember { mutableIntStateOf(0) }
+    var impulseTestCount by remember { mutableIntStateOf(0) }
+    var peakPhysicsSpeed by remember { mutableStateOf(0f) }
     var isAuditing by remember { mutableStateOf(false) }
     var isAnimatingLayout by remember { mutableStateOf(false) }
     var writeTransformNonce by remember { mutableIntStateOf(0) }
@@ -549,6 +639,7 @@ fun HomeStage() {
                     if (step < steps) delay(stepDelayMs)
                 }
                 items = targetItems
+                controller.applyItemsDirectly(targetItems)
                 writeTransformNonce++
                 refreshLocalAudit(targetItems)
                 onDone()
@@ -583,17 +674,38 @@ fun HomeStage() {
         }
     }
 
-    // Live rigid-body physics readback loop (~12 Hz) so audit score & pins track real gravity/collisions
+    // Live rigid-body physics readback loop (~12 Hz) so audit score, velocity HUD & pins track real gravity/collisions
     LaunchedEffect(controller, physicsEnabled, isAnimatingLayout) {
-        if (!physicsEnabled || isAnimatingLayout) return@LaunchedEffect
+        if (!physicsEnabled || isAnimatingLayout) {
+            peakPhysicsSpeed = 0f
+            return@LaunchedEffect
+        }
         while (isActive) {
             delay(85L)
-            val synced = controller.readBackDynamicPoses(latestItems.value)
+            val (synced, posSpeed) = controller.readBackDynamicPoses(latestItems.value, dtSec = 0.085f)
+            val speed = max(posSpeed, controller.samplePeakDynamicSpeed())
+            if (abs(speed - peakPhysicsSpeed) > 0.02f || (speed < 0.04f && peakPhysicsSpeed >= 0.04f)) {
+                peakPhysicsSpeed = if (speed < 0.03f) 0f else speed
+            }
             if (synced != null) {
                 items = synced
                 refreshLocalAudit(synced)
             }
         }
+    }
+
+    val physicsTelemetry = remember(items, physicsEnabled, peakPhysicsSpeed, dropTestCount, impulseTestCount) {
+        val dynamicCount = items.count { FurnitureCatalog.get(it.catalogId).isDynamicPhysics }
+        val totalMass = items.sumOf { FurnitureCatalog.get(it.catalogId).massKg.toDouble() }.toFloat()
+        PhysicsTelemetry(
+            enabled = physicsEnabled,
+            dynamicBodyCount = dynamicCount,
+            totalMassKg = totalMass,
+            peakSpeedMs = peakPhysicsSpeed,
+            isSettled = !physicsEnabled || peakPhysicsSpeed < 0.04f,
+            dropTestCount = dropTestCount,
+            impulseTestCount = impulseTestCount,
+        )
     }
 
     DisposableEffect(controller) {
@@ -662,7 +774,7 @@ fun HomeStage() {
                     items = items,
                     selectedItemId = selectedItemId,
                     totalBudgetEur = SpatialAuditEngine.totalBudgetEur(items),
-                    physicsEnabled = physicsEnabled,
+                    physicsTelemetry = physicsTelemetry,
                     onSelectPreset = { preset ->
                         activePresetId = preset.id
                         selectedItemId = preset.items.firstOrNull()?.id
@@ -753,7 +865,17 @@ fun HomeStage() {
                         transitionJob?.cancel()
                         isAnimatingLayout = false
                         physicsEnabled = true
-                        controller.triggerGravityDrop(dropHeightM = 0.40f)
+                        dropTestCount++
+                        controller.triggerGravityDrop(dropHeightM = 0.65f)
+                        audioPlayer.playSystem(SpatialSoundEffect.OpDragBegin)
+                    },
+                    onImpulsePhysicsTest = {
+                        transitionJob?.cancel()
+                        isAnimatingLayout = false
+                        physicsEnabled = true
+                        impulseTestCount++
+                        val sign = if (impulseTestCount % 2 == 1) 1f else -1f
+                        controller.triggerStabilityImpulse(impulseNs = 38.0f, directionSign = sign)
                         audioPlayer.playSystem(SpatialSoundEffect.OpDragBegin)
                     },
                 )
@@ -803,10 +925,19 @@ fun HomeStage() {
         initial = { content, attachments ->
             val rootEntity = Entity().apply {
                 setName("roomcraft_root")
-                // Shared native PICO PhysicsWorldComponent so floor + all furniture collide in one world!
-                components.set(PhysicsWorldComponent())
             }
+            // Dedicated PhysicsWorldComponent subtree isolates UI AttachmentPanels from 3D rigid bodies
+            val physicsWorldEntity = Entity().apply {
+                setName("physics_world_root")
+                components.set(
+                    PhysicsWorldComponent().apply {
+                        gravity = Vector3(0f, -9.81f, 0f)
+                    },
+                )
+            }
+            rootEntity.addChild(physicsWorldEntity)
             controller.root = rootEntity
+            controller.physicsRoot = physicsWorldEntity
             content.addEntity(rootEntity)
 
             controller.convertDeltaToMeters = { pixels ->
@@ -825,12 +956,12 @@ fun HomeStage() {
 
             attachments.entity("studio_console")?.let { panel ->
                 panel.setName("panel_studio_console")
-                applyTransform(panel, x = -1.60f, y = 1.48f, z = -2.18f, yawDeg = 24f, scale = 1f)
+                applyTransform(panel, x = -1.68f, y = 1.48f, z = -2.18f, yawDeg = 24f, scale = 1f)
                 rootEntity.addChild(panel)
             }
             attachments.entity("ai_copilot")?.let { panel ->
                 panel.setName("panel_ai_copilot")
-                applyTransform(panel, x = 1.60f, y = 1.48f, z = -2.18f, yawDeg = -24f, scale = 1f)
+                applyTransform(panel, x = 1.68f, y = 1.48f, z = -2.18f, yawDeg = -24f, scale = 1f)
                 rootEntity.addChild(panel)
             }
 

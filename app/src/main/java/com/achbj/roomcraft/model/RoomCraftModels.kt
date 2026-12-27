@@ -35,6 +35,16 @@ data class PlacedItem(
     val scale: Float = 1f,
 )
 
+data class PhysicsTelemetry(
+    val enabled: Boolean = true,
+    val dynamicBodyCount: Int = 5,
+    val totalMassKg: Float = 120.0f,
+    val peakSpeedMs: Float = 0.0f,
+    val isSettled: Boolean = true,
+    val dropTestCount: Int = 0,
+    val impulseTestCount: Int = 0,
+)
+
 enum class AuditSeverity {
     CRITICAL,
     WARNING,
@@ -222,9 +232,9 @@ object RoomPresets {
                 PlacedItem("desk_1", "standing_desk", x = 0.0f, y = 0.0f, z = -2.85f, yawDeg = 0f),
                 PlacedItem("monitor_1", "monitor_rig", x = 0.0f, y = 0.754f, z = -2.94f, yawDeg = 0f),
                 PlacedItem("chair_1", "ergonomic_chair", x = 0.0f, y = 0.0f, z = -2.16f, yawDeg = 180f),
-                PlacedItem("lamp_1", "floor_lamp", x = -1.24f, y = 0.0f, z = -2.78f, yawDeg = 42f),
-                PlacedItem("shelf_1", "bookshelf", x = 1.50f, y = 0.0f, z = -2.90f, yawDeg = -22f),
-                PlacedItem("plant_1", "potted_plant", x = -1.46f, y = 0.0f, z = -1.96f, yawDeg = 12f),
+                PlacedItem("lamp_1", "floor_lamp", x = -1.20f, y = 0.0f, z = -2.76f, yawDeg = 42f),
+                PlacedItem("shelf_1", "bookshelf", x = 1.48f, y = 0.0f, z = -2.88f, yawDeg = -22f),
+                PlacedItem("plant_1", "potted_plant", x = -1.52f, y = 0.0f, z = -1.90f, yawDeg = 12f),
                 PlacedItem("acoustic_1", "acoustic_panel", x = 0.0f, y = 1.24f, z = -3.26f, yawDeg = 0f),
             ),
         ),

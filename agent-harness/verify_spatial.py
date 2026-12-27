@@ -391,6 +391,71 @@ def main() -> int:
                 "reason": "Gravity Drop Test control not found in semantic tree",
             }
 
+        # 8c. Live Physics Impulse Verification: click "Impulse Test" (Newton's 2nd law Δv = J / m)
+        impulse_node = next(
+            (
+                c
+                for c in controls_after
+                if isinstance(c, dict)
+                and "impulse" in str(c.get("name", "")).lower()
+            ),
+            None,
+        )
+        if impulse_node and impulse_node.get("node"):
+            imp_act = next(
+                (a for a in (impulse_node.get("actions") or []) if isinstance(a, dict) and a.get("key") == "click"),
+                None,
+            )
+            imp_act_id = str(imp_act["id"]) if imp_act and "id" in imp_act else "16"
+            code_imp, out_imp, _, sec_imp = run_cmd(
+                [
+                    "pico-cli",
+                    "interact",
+                    "act",
+                    "--device",
+                    device_id,
+                    "--package",
+                    PACKAGE_NAME,
+                    "--node",
+                    str(impulse_node["node"]),
+                    "--action-id",
+                    imp_act_id,
+                    "--action",
+                    "click",
+                    "--timeout-ms",
+                    "2000",
+                    "--format",
+                    "json",
+                ],
+                timeout=60,
+            )
+            imp_json = parse_json_output(out_imp) or {}
+            imp_data = imp_json.get("data") if isinstance(imp_json.get("data"), dict) else {}
+            time.sleep(2.4)  # Allow lateral physics hop, slide, friction damping & live audit update
+            _, out_q_imp, _, _ = run_cmd(
+                ["pico-cli", "interact", "query", "--device", device_id, "--package", PACKAGE_NAME, "--format", "json"],
+                timeout=60,
+            )
+            imp_score_match = re.search(r"(\d+)/100", out_q_imp)
+            imp_score = int(imp_score_match.group(1)) if imp_score_match else None
+            impulse_path = ARTIFACTS_DIR / "after_physics_impulse.png"
+            impulse_cap = capture_spatial(device_id, impulse_path)
+            report["checks"]["livePhysicsImpulseTest"] = {
+                "passed": code_imp == 0 and impulse_cap.get("passed", False),
+                "matchedImpulseNode": impulse_node,
+                "actExitCode": code_imp,
+                "actSec": sec_imp,
+                "actChanged": imp_data.get("changed"),
+                "actErrors": imp_json.get("errors"),
+                "scoreAfterImpulse": imp_score,
+                "capture": impulse_cap,
+            }
+        else:
+            report["checks"]["livePhysicsImpulseTest"] = {
+                "passed": False,
+                "reason": "Stability Impulse Test control not found in semantic tree",
+            }
+
         # 9. Final logcat crash scan across the entire launch + interact + animation lifecycle
         _, log_out, _, _ = run_cmd(
             ["pico-cli", "shell", "--device", device_id, "--", "logcat", "-d", "-v", "brief"]
