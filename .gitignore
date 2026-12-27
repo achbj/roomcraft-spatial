@@ -39,8 +39,9 @@ agent-harness/artifacts/
 local.properties
 .DS_Store
 
-# Local agent plugin skills & intermediate OpenUSD build files (keep repo clean)
+# Local agent plugin skills & intermediate OpenUSD / icon build files (keep repo clean)
 .agents/
 assets_src/
+icon_src/
 PICO-SPATIAL-AGENTIC-TOOLS.AGENTS.md
 .pico-env.json

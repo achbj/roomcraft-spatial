@@ -1,29 +1,26 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-
-    <uses-permission android:name="android.permission.INTERNET" />
-
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:name=".platform.SpatialApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_spatial_launcher"
         android:label="@string/app_name"
+        android:name=".platform.SpatialApplication"
         android:roundIcon="@mipmap/ic_spatial_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.RoomCraftSpatialTheme"
         tools:targetApi="31">
-
         <activity
-            android:name=".platform.LaunchActivity"
             android:exported="true"
+            android:name=".platform.LaunchActivity"
             android:theme="@style/Theme.RoomCraftSpatialTheme">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-
             <!-- Mixed passthrough Stage: real/virtual room visible at 100% with unbounded 3D ECS entities -->
             <meta-data
                 android:name="pico.spatial.stage.id"
@@ -41,9 +38,11 @@
                 android:name="pico.spatial.stage.immersion_max"
                 android:value="0" />
         </activity>
-
-        <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />
-        <meta-data android:name="icon.sdf.list" android:resource="@array/icon_sdf_list" />
+        <meta-data
+            android:name="icon.3d.list"
+            android:resource="@array/icon_3d_list" />
+        <meta-data
+            android:name="icon.sdf.list"
+            android:resource="@array/icon_sdf_list" />
     </application>
-
 </manifest>

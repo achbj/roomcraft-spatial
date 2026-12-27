@@ -1,0 +1,137 @@
+{
+  "project": "RoomCraft Spatial",
+  "package": "com.achbj.roomcraft",
+  "avd": "Pico_Space_6_3",
+  "timestampUtc": "2026-12-27T16:36:02Z",
+  "checks": {
+    "spatialUiCompliance": {
+      "passed": true,
+      "hasPicoTheme": true,
+      "forbiddenMaterialHits": []
+    },
+    "gradleTestAndBuild": {
+      "passed": true,
+      "elapsedSec": 16.76,
+      "apkBytes": 34551485,
+      "tail": [
+        "> Task :app:mergeProjectDexDebug",
+        "> Task :app:compileDebugUnitTestKotlin",
+        "> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE",
+        "> Task :app:processDebugUnitTestJavaRes UP-TO-DATE",
+        "> Task :app:testDebugUnitTest",
+        "> Task :app:packageDebug",
+        "> Task :app:createDebugApkListingFileRedirect UP-TO-DATE",
+        "> Task :app:assembleDebug",
+        "",
+        "BUILD SUCCESSFUL in 16s",
+        "44 actionable tasks: 8 executed, 36 up-to-date",
+        ""
+      ]
+    },
+    "emulatorStart": {
+      "passed": true,
+      "elapsedSec": 18.62,
+      "deviceId": "emulator-5554",
+      "bundleVersion": "6.3.1",
+      "pid": 7841
+    },
+    "runtimeHealth": {
+      "passed": true,
+      "runtimePssKb": 549567
+    },
+    "captureBeforeAudit": {
+      "passed": true,
+      "elapsedSec": 1.67,
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/agent-harness/artifacts/before_audit_59.png",
+      "valid": true,
+      "width": 1920,
+      "height": 1080,
+      "bitDepth": 8,
+      "colorType": 2,
+      "bytes": 2040114
+    },
+    "semanticInteractRedesign": {
+      "passed": true,
+      "publishedControlsCount": 32,
+      "matchedApplyNode": {
+        "node": "n_2B4w6pXKC96f5EeYWkFwnnjv",
+        "name": "Apply AI Redesign Apply Redesign",
+        "role": "Button",
+        "parent": "n_BBSUEYq1sU7cGyhKEWroGMR0",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 14
+      },
+      "queryBeforeSec": 2.88,
+      "beforeScore": 90,
+      "hasBeforeDefects": true,
+      "actExitCode": 0,
+      "actSec": 5.19,
+      "actStatus": "SUCCESS",
+      "actChanged": true,
+      "actVerified": false,
+      "actErrors": [],
+      "queryAfterSec": 2.82,
+      "afterScore": 100,
+      "hasAfterScore100": true,
+      "stderrTail": ""
+    },
+    "captureAfterRedesign": {
+      "passed": true,
+      "elapsedSec": 1.59,
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/agent-harness/artifacts/after_redesign_100.png",
+      "valid": true,
+      "width": 1920,
+      "height": 1080,
+      "bitDepth": 8,
+      "colorType": 2,
+      "bytes": 2030713
+    },
+    "livePhysicsDropTest": {
+      "passed": true,
+      "matchedDropNode": {
+        "node": "n_Ex7nGZbHYVMQx-4-cWiMB8xk",
+        "name": "Trigger Gravity Drop Test Gravity Drop Test",
+        "role": "Button",
+        "parent": "n_V5O9cWLFC6pquvKIo_YMIuGj",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 13
+      },
+      "actExitCode": 0,
+      "actSec": 6.24,
+      "actChanged": true,
+      "actErrors": [],
+      "capture": {
+        "passed": true,
+        "elapsedSec": 1.48,
+        "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/agent-harness/artifacts/after_physics_drop.png",
+        "valid": true,
+        "width": 1920,
+        "height": 1080,
+        "bitDepth": 8,
+        "colorType": 2,
+        "bytes": 2043948
+      }
+    },
+    "installAndLaunch": {
+      "passed": true,
+      "installSec": 1.41,
+      "launchSec": 1.38,
+      "inForeground": true,
+      "crashLines": []
+    }
+  },
+  "passed": true,
+  "emulatorStopped": true
+}

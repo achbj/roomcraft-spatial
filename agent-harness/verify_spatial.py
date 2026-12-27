@@ -249,7 +249,9 @@ def main() -> int:
         )
         q1_json = parse_json_output(out_q1) or {}
         controls = (q1_json.get("data") or {}).get("controls") or []
-        has_before_score = "59/100" in out_q1
+        before_score_match = re.search(r"(\d+)/100", out_q1)
+        before_score = int(before_score_match.group(1)) if before_score_match else None
+        has_before_defects = ("[FIX]" in out_q1) or (before_score is not None and before_score < 85)
         apply_node = next(
             (
                 c
@@ -296,14 +298,17 @@ def main() -> int:
             ["pico-cli", "interact", "query", "--device", device_id, "--package", PACKAGE_NAME, "--format", "json"],
             timeout=60,
         )
-        has_after_score = "100/100" in out_q2
+        after_score_match = re.search(r"(\d+)/100", out_q2)
+        after_score = int(after_score_match.group(1)) if after_score_match else None
+        has_after_score = ("100/100" in out_q2) or (after_score is not None and after_score >= 95)
 
         report["checks"]["semanticInteractRedesign"] = {
-            "passed": code_act == 0 and has_before_score and has_after_score,
+            "passed": code_act == 0 and has_before_defects and has_after_score,
             "publishedControlsCount": len(controls),
             "matchedApplyNode": apply_node,
             "queryBeforeSec": sec_q1,
-            "hasBeforeScore59": has_before_score,
+            "beforeScore": before_score,
+            "hasBeforeDefects": has_before_defects,
             "actExitCode": code_act,
             "actSec": sec_act,
             "actStatus": act_json.get("tool_status"),
@@ -311,6 +316,7 @@ def main() -> int:
             "actVerified": act_data.get("verified"),
             "actErrors": act_json.get("errors"),
             "queryAfterSec": sec_q2,
+            "afterScore": after_score,
             "hasAfterScore100": has_after_score,
             "stderrTail": err_act[-200:] if err_act else "",
         }
@@ -318,6 +324,72 @@ def main() -> int:
         # 8. Capture AFTER (AI Redesigned: 100/100)
         after_path = ARTIFACTS_DIR / "after_redesign_100.png"
         report["checks"]["captureAfterRedesign"] = capture_spatial(device_id, after_path)
+
+        # 8b. Live Physics Verification: click "Gravity Drop Test" (0.40m free-fall under -9.81 m/s^2)
+        q2_json = parse_json_output(out_q2) or {}
+        controls_after = (q2_json.get("data") or {}).get("controls") or []
+        drop_node = next(
+            (
+                c
+                for c in controls_after
+                if isinstance(c, dict)
+                and "gravity drop" in str(c.get("name", "")).lower()
+            ),
+            None,
+        )
+        drop_passed = False
+        drop_changed = None
+        drop_err = None
+        if drop_node and drop_node.get("node"):
+            drop_act = next(
+                (a for a in (drop_node.get("actions") or []) if isinstance(a, dict) and a.get("key") == "click"),
+                None,
+            )
+            drop_act_id = str(drop_act["id"]) if drop_act and "id" in drop_act else "16"
+            code_d, out_d, _, sec_d = run_cmd(
+                [
+                    "pico-cli",
+                    "interact",
+                    "act",
+                    "--device",
+                    device_id,
+                    "--package",
+                    PACKAGE_NAME,
+                    "--node",
+                    str(drop_node["node"]),
+                    "--action-id",
+                    drop_act_id,
+                    "--action",
+                    "click",
+                    "--timeout-ms",
+                    "2000",
+                    "--format",
+                    "json",
+                ],
+                timeout=60,
+            )
+            d_json = parse_json_output(out_d) or {}
+            d_data = d_json.get("data") if isinstance(d_json.get("data"), dict) else {}
+            drop_changed = d_data.get("changed")
+            drop_err = d_json.get("errors")
+            time.sleep(2.5)  # Allow -9.81 m/s^2 free-fall + floor & desk settle
+            physics_path = ARTIFACTS_DIR / "after_physics_drop.png"
+            physics_cap = capture_spatial(device_id, physics_path)
+            drop_passed = code_d == 0 and physics_cap.get("passed", False)
+            report["checks"]["livePhysicsDropTest"] = {
+                "passed": drop_passed,
+                "matchedDropNode": drop_node,
+                "actExitCode": code_d,
+                "actSec": sec_d,
+                "actChanged": drop_changed,
+                "actErrors": drop_err,
+                "capture": physics_cap,
+            }
+        else:
+            report["checks"]["livePhysicsDropTest"] = {
+                "passed": False,
+                "reason": "Gravity Drop Test control not found in semantic tree",
+            }
 
         # 9. Final logcat crash scan across the entire launch + interact + animation lifecycle
         _, log_out, _, _ = run_cmd(

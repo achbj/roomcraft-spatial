@@ -51,6 +51,7 @@ fun StudioConsolePanel(
     items: List<PlacedItem>,
     selectedItemId: String?,
     totalBudgetEur: Int,
+    physicsEnabled: Boolean,
     onSelectPreset: (RoomPreset) -> Unit,
     onSpawnCatalogItem: (CatalogItem) -> Unit,
     onSelectItem: (String) -> Unit,
@@ -58,6 +59,8 @@ fun StudioConsolePanel(
     onNudgeSelected: (Float, Float) -> Unit,
     onSnapMonitorToDesk: () -> Unit,
     onDeleteSelected: () -> Unit,
+    onTogglePhysics: () -> Unit,
+    onDropPhysicsTest: () -> Unit,
 ) {
     val selected = items.firstOrNull { it.id == selectedItemId }
     val selectedCatalog = selected?.let { FurnitureCatalog.get(it.catalogId) }
@@ -111,8 +114,30 @@ fun StudioConsolePanel(
             }
         }
 
+        // Real Rigid-Body Physics bar
+        SectionTitle("Real Physics Simulation (9.81 m/s²)")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SelectableChip(
+                label = if (physicsEnabled) "Physics: Live" else "Physics: Snap",
+                selected = physicsEnabled,
+                modifier = Modifier.weight(1f),
+                contentDesc = "Toggle Live Rigid Body Physics",
+                onClick = onTogglePhysics,
+            )
+            SelectableChip(
+                label = "Gravity Drop Test",
+                selected = false,
+                modifier = Modifier.weight(1f),
+                contentDesc = "Trigger Gravity Drop Test",
+                onClick = onDropPhysicsTest,
+            )
+        }
+
         // Furniture spawn catalog
-        SectionTitle("Add 3D Furniture")
+        SectionTitle("Drop 3D Furniture (Gravity Spawn)")
         val rows = FurnitureCatalog.items.chunked(2)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { rowItems ->
@@ -159,7 +184,7 @@ fun StudioConsolePanel(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Pos (${"%.2f".format(selected.x)}, ${"%.2f".format(selected.z)}) m · Yaw ${selected.yawDeg.toInt()}°",
+                            text = "Pos (${"%.2f".format(selected.x)}, ${"%.2f".format(selected.y)}, ${"%.2f".format(selected.z)}) m · ${selectedCatalog.massKg} kg",
                             style = PicoTheme.typography.bodySmall,
                             color = PicoTheme.colorScheme.labelSecondary,
                         )

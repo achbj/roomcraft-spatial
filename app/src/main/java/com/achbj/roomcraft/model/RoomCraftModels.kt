@@ -20,6 +20,8 @@ data class CatalogItem(
     val depthM: Float,
     val defaultY: Float,
     val priceEur: Int,
+    val massKg: Float,
+    val isDynamicPhysics: Boolean,
     val summary: String,
 )
 
@@ -86,6 +88,8 @@ object FurnitureCatalog {
             depthM = 0.72f,
             defaultY = 0.0f,
             priceEur = 540,
+            massKg = 38.0f,
+            isDynamicPhysics = false, // Static/kinematic support surface so monitor lands solidly on top
             summary = "140x72 cm walnut slab with steel T-frame",
         ),
         CatalogItem(
@@ -99,6 +103,8 @@ object FurnitureCatalog {
             depthM = 0.58f,
             defaultY = 0.0f,
             priceEur = 380,
+            massKg = 16.5f,
+            isDynamicPhysics = true,
             summary = "Breathable mesh with teal lumbar support",
         ),
         CatalogItem(
@@ -112,6 +118,8 @@ object FurnitureCatalog {
             depthM = 0.36f,
             defaultY = 0.754f,
             priceEur = 690,
+            massKg = 11.0f,
+            isDynamicPhysics = true,
             summary = "Ultrawide display, studio monitors & keyboard",
         ),
         CatalogItem(
@@ -125,6 +133,8 @@ object FurnitureCatalog {
             depthM = 0.57f,
             defaultY = 0.0f,
             priceEur = 165,
+            massKg = 9.5f,
+            isDynamicPhysics = true,
             summary = "Travertine base & warm linen bias diffuser",
         ),
         CatalogItem(
@@ -138,6 +148,8 @@ object FurnitureCatalog {
             depthM = 0.33f,
             defaultY = 0.0f,
             priceEur = 240,
+            massKg = 32.0f,
+            isDynamicPhysics = true,
             summary = "4-tier oak shelving with books & ceramics",
         ),
         CatalogItem(
@@ -151,6 +163,8 @@ object FurnitureCatalog {
             depthM = 0.54f,
             defaultY = 0.0f,
             priceEur = 75,
+            massKg = 8.5f,
+            isDynamicPhysics = true,
             summary = "Biophilic greenery for visual comfort",
         ),
         CatalogItem(
@@ -164,6 +178,8 @@ object FurnitureCatalog {
             depthM = 0.05f,
             defaultY = 1.12f,
             priceEur = 135,
+            massKg = 4.5f,
+            isDynamicPhysics = false, // Wall-mounted acoustic panel
             summary = "15-slat oak sound absorption panel",
         ),
     )
