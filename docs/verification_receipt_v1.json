@@ -1,0 +1,63 @@
+{
+  "project": "RoomCraft Spatial",
+  "package": "com.achbj.roomcraft",
+  "avd": "Pico_Space_6_3",
+  "timestampUtc": "2026-12-27T16:04:47Z",
+  "checks": {
+    "spatialUiCompliance": {
+      "passed": true,
+      "hasPicoTheme": true,
+      "forbiddenMaterialHits": []
+    },
+    "gradleTestAndBuild": {
+      "passed": true,
+      "elapsedSec": 18.87,
+      "apkBytes": 34551332,
+      "tail": [
+        "> Task :app:compileDebugUnitTestKotlin UP-TO-DATE",
+        "> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE",
+        "> Task :app:processDebugUnitTestJavaRes UP-TO-DATE",
+        "> Task :app:testDebugUnitTest",
+        "> Task :app:mergeProjectDexDebug",
+        "> Task :app:packageDebug",
+        "> Task :app:createDebugApkListingFileRedirect UP-TO-DATE",
+        "> Task :app:assembleDebug",
+        "",
+        "BUILD SUCCESSFUL in 18s",
+        "44 actionable tasks: 7 executed, 37 up-to-date",
+        ""
+      ]
+    },
+    "emulatorStart": {
+      "passed": true,
+      "elapsedSec": 20.76,
+      "deviceId": "emulator-5554",
+      "bundleVersion": "6.3.1",
+      "pid": 63667
+    },
+    "runtimeHealth": {
+      "passed": true,
+      "runtimePssKb": 632141
+    },
+    "installAndLaunch": {
+      "passed": true,
+      "installSec": 0.64,
+      "launchSec": 1.17,
+      "inForeground": true,
+      "crashLines": []
+    },
+    "spatialCapture": {
+      "passed": true,
+      "elapsedSec": 1.57,
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/agent-harness/artifacts/spatial_front_view.png",
+      "valid": true,
+      "width": 1920,
+      "height": 1080,
+      "bitDepth": 8,
+      "colorType": 2,
+      "bytes": 2068978
+    }
+  },
+  "passed": true,
+  "emulatorStopped": true
+}

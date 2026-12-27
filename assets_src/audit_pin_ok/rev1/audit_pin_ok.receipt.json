@@ -1,0 +1,38 @@
+{
+  "ready": true,
+  "schemaVersion": 1,
+  "meshSpecSha256": "809708900afd8adea389120d41336eae706cee4077cefab10f3e450308886370",
+  "boundsMeters": [
+    [
+      -0.06499999761581421,
+      0.0,
+      -0.06499999761581421
+    ],
+    [
+      0.06499999761581421,
+      0.20499999821186066,
+      0.06499999761581421
+    ]
+  ],
+  "triangleCount": 64,
+  "files": [
+    {
+      "format": "usd",
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/assets_src/audit_pin_ok/rev1/audit_pin_ok.usd",
+      "sha256": "22b1e4c9ac204e4182565555e7093a2c5e5832b68e2f17d445ef6b357c0d2a5b",
+      "sizeBytes": 6516
+    },
+    {
+      "format": "usdz",
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/assets_src/audit_pin_ok/rev1/audit_pin_ok.usdz",
+      "sha256": "5eadb83c0f162fb9ae09a36cb54474af4118a68ce60be7809b4a7487e10cca5d",
+      "sizeBytes": 6682
+    },
+    {
+      "format": "glb",
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/assets_src/audit_pin_ok/rev1/audit_pin_ok.glb",
+      "sha256": "838b2eaaf4ea851d03f7dd2062bc5e9f856e76f7c8ba7db950e9ba3ebe160653",
+      "sizeBytes": 7416
+    }
+  ]
+}
