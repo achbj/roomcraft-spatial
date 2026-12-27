@@ -1,0 +1,84 @@
+{
+  "project": "RoomCraft Spatial",
+  "package": "com.achbj.roomcraft",
+  "avd": "Pico_Space_6_3",
+  "timestampUtc": "2026-12-27T16:21:05Z",
+  "checks": {
+    "spatialUiCompliance": {
+      "passed": true,
+      "hasPicoTheme": true,
+      "forbiddenMaterialHits": []
+    },
+    "emulatorStart": {
+      "passed": true,
+      "elapsedSec": 18.2,
+      "deviceId": "emulator-5554",
+      "bundleVersion": "6.3.1",
+      "pid": 86387
+    },
+    "runtimeHealth": {
+      "passed": true,
+      "runtimePssKb": 552170
+    },
+    "captureBeforeAudit": {
+      "passed": true,
+      "elapsedSec": 1.59,
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/agent-harness/artifacts/before_audit_59.png",
+      "valid": true,
+      "width": 1920,
+      "height": 1080,
+      "bitDepth": 8,
+      "colorType": 2,
+      "bytes": 2075861
+    },
+    "semanticInteractRedesign": {
+      "passed": true,
+      "publishedControlsCount": 29,
+      "matchedApplyNode": {
+        "node": "n_4H6DK0BIVhK2u1trCkmDOdOs",
+        "name": "Apply AI Redesign Apply Redesign",
+        "role": "Button",
+        "parent": "n_7p8jHQd6Z014fBx5hy0B53U0",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 14
+      },
+      "queryBeforeSec": 2.76,
+      "hasBeforeScore59": true,
+      "actExitCode": 0,
+      "actSec": 5.03,
+      "actStatus": "SUCCESS",
+      "actChanged": true,
+      "actVerified": false,
+      "actErrors": [],
+      "queryAfterSec": 2.71,
+      "hasAfterScore100": true,
+      "stderrTail": ""
+    },
+    "captureAfterRedesign": {
+      "passed": true,
+      "elapsedSec": 1.39,
+      "path": "/Users/achbj/Work/Competition/PICO_Space_Program/roomcraft-spatial/agent-harness/artifacts/after_redesign_100.png",
+      "valid": true,
+      "width": 1920,
+      "height": 1080,
+      "bitDepth": 8,
+      "colorType": 2,
+      "bytes": 2034984
+    },
+    "installAndLaunch": {
+      "passed": true,
+      "installSec": 1.52,
+      "launchSec": 1.19,
+      "inForeground": true,
+      "crashLines": []
+    }
+  },
+  "passed": true,
+  "emulatorStopped": true
+}

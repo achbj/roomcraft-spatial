@@ -416,6 +416,49 @@ def build_audit_pin(name: str, color: List[float]) -> Dict:
     return mb.to_spec()
 
 
+def build_selection_ring() -> Dict:
+    mb = MeshBuilder(
+        "SelectionRing",
+        [
+            {"name": "CyanHalo", "baseColor": [0.14, 0.76, 0.86], "roughness": 0.20, "metallic": 0.25},
+        ],
+    )
+    # 12-segment slim architectural floor halo (radius ~0.46m, height 0.012m)
+    segs = 12
+    r = 0.46
+    for i in range(segs):
+        a0 = 2.0 * math.pi * i / segs
+        a1 = 2.0 * math.pi * ((i + 1) % segs) / segs
+        am = 0.5 * (a0 + a1)
+        chord = 2.0 * r * math.sin(math.pi / segs) * 1.03
+        cx = r * math.sin(am)
+        cz = r * math.cos(am)
+        mb.add_box(f"Halo/Seg{i}", cx, 0.008, cz, chord, 0.012, 0.024, 0, yaw_deg=math.degrees(am))
+    return mb.to_spec()
+
+
+def build_ergo_zone() -> Dict:
+    mb = MeshBuilder(
+        "ErgoZone",
+        [
+            {"name": "ZoneBorder", "baseColor": [0.16, 0.72, 0.54], "roughness": 0.30, "metallic": 0.15},
+            {"name": "ChairTarget", "baseColor": [0.20, 0.62, 0.88], "roughness": 0.25, "metallic": 0.20},
+        ],
+    )
+    # Outer ergonomic clearance frame centered on desk (1.96m W x 1.56m D, shifted +0.30m toward chair)
+    w, d, cz_off = 1.96, 1.56, 0.30
+    bar = 0.022
+    y = 0.006
+    mb.add_box("Border/Back", 0.0, y, cz_off - d / 2.0, w, 0.010, bar, 0)
+    mb.add_box("Border/Front", 0.0, y, cz_off + d / 2.0, w, 0.010, bar, 0)
+    mb.add_box("Border/Left", -w / 2.0, y, cz_off, bar, 0.010, d, 0)
+    mb.add_box("Border/Right", w / 2.0, y, cz_off, bar, 0.010, d, 0)
+    # Ideal chair setback target reticle at z = +0.69m relative to desk
+    mb.add_box("Target/CrossX", 0.0, y + 0.002, 0.69, 0.28, 0.010, 0.020, 1)
+    mb.add_box("Target/CrossZ", 0.0, y + 0.002, 0.69, 0.020, 0.010, 0.28, 1)
+    return mb.to_spec()
+
+
 def main() -> int:
     if not OPENUSD_PYTHON.exists():
         print(f"ERROR: OpenUSD python not found at {OPENUSD_PYTHON}", file=sys.stderr)
@@ -433,6 +476,8 @@ def main() -> int:
         "acoustic_panel": build_acoustic_panel(),
         "audit_pin_warn": build_audit_pin("AuditPinWarn", [0.92, 0.30, 0.18]),
         "audit_pin_ok": build_audit_pin("AuditPinOk", [0.14, 0.78, 0.52]),
+        "selection_ring": build_selection_ring(),
+        "ergo_zone": build_ergo_zone(),
     }
 
     manifest = {}

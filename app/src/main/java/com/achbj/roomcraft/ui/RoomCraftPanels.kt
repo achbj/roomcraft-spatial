@@ -231,10 +231,12 @@ fun AiCopilotPanel(
     selectedGoal: DesignGoal,
     isAuditing: Boolean,
     showPins: Boolean,
+    showZones: Boolean,
     onSelectGoal: (DesignGoal) -> Unit,
     onRunAudit: () -> Unit,
     onApplyRedesign: () -> Unit,
     onTogglePins: () -> Unit,
+    onToggleZones: () -> Unit,
     onFocusItem: (String) -> Unit,
 ) {
     val scoreColor = when {
@@ -348,25 +350,33 @@ fun AiCopilotPanel(
             }
         }
 
-        // Summary + 3D Pins toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // Summary + 3D Overlays toggles
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = audit.summary,
                 style = PicoTheme.typography.bodySmall,
                 color = PicoTheme.colorScheme.labelPrimary,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            SelectableChip(
-                label = if (showPins) "3D Pins: On" else "3D Pins: Off",
-                selected = showPins,
-                contentDesc = "Toggle 3D Audit Pins",
-                onClick = onTogglePins,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SelectableChip(
+                    label = if (showPins) "3D Pins: On" else "3D Pins: Off",
+                    selected = showPins,
+                    modifier = Modifier.weight(1f),
+                    contentDesc = "Toggle 3D Audit Pins",
+                    onClick = onTogglePins,
+                )
+                SelectableChip(
+                    label = if (showZones) "Floor Zone: On" else "Floor Zone: Off",
+                    selected = showZones,
+                    modifier = Modifier.weight(1f),
+                    contentDesc = "Toggle Floor Ergonomic Zone",
+                    onClick = onToggleZones,
+                )
+            }
         }
 
         // Findings list

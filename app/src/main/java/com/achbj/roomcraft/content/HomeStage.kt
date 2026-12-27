@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,15 +41,24 @@ import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.geometry.Offset3D
+import com.pico.spatial.ui.platform.LocalAudioEffectPlayer
+import com.pico.spatial.ui.platform.SpatialSoundEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
 
 private const val TAG = "RoomCraftStage"
 
 /**
- * Owns all runtime ECS 3D furniture entities and floating 3D audit beacon entities.
+ * Owns all runtime ECS 3D furniture entities, floating 3D AI audit beacons,
+ * architectural floor ergonomic zone, and active selection halo.
  * All entity mutations execute strictly on the main thread.
  */
 private class RoomSceneController {
@@ -57,6 +67,9 @@ private class RoomSceneController {
     val furnitureCatalogIds = mutableMapOf<String, String>()
     val beaconEntities = linkedMapOf<String, Entity>()
     val beaconAssets = mutableMapOf<String, String>()
+    val beaconBasePos = mutableMapOf<String, Vector3>()
+    var selectionRingEntity: Entity? = null
+    var ergoZoneEntity: Entity? = null
     private val loadJobs = mutableMapOf<String, Job>()
 
     var convertDeltaToMeters: ((Offset3D) -> Vector3)? = null
@@ -75,8 +88,10 @@ private class RoomSceneController {
     fun syncScene(
         scope: CoroutineScope,
         items: List<PlacedItem>,
+        selectedItemId: String?,
         severityByItemId: Map<String, AuditSeverity>,
         showPins: Boolean,
+        showZones: Boolean,
     ) {
         val sceneRoot = root ?: return
         val desiredIds = items.map { it.id }.toSet()
@@ -124,6 +139,72 @@ private class RoomSceneController {
             }
         }
 
+        // Sync architectural 3D floor ergonomic clearance zone anchored to standing_desk
+        val desk = items.firstOrNull { it.catalogId == "standing_desk" }
+        if (showZones && desk != null) {
+            val existingZone = ergoZoneEntity
+            if (existingZone != null) {
+                applyTransform(existingZone, desk.x, 0.0f, desk.z, desk.yawDeg, 1f)
+            } else if (loadJobs["ergo_zone"]?.isActive != true) {
+                loadJobs["ergo_zone"] = scope.launch {
+                    var loaded: Entity? = null
+                    try {
+                        val zone = Entity.loadSuspend(RoomPresets.ERGO_ZONE_ASSET)
+                        loaded = zone
+                        zone.setName("ergo_floor_zone")
+                        applyTransform(zone, desk.x, 0.0f, desk.z, desk.yawDeg, 1f)
+                        sceneRoot.addChild(zone)
+                        ergoZoneEntity = zone
+                        loaded = null
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed loading ergo_zone", e)
+                    } finally {
+                        loaded?.destroy(true)
+                    }
+                }
+            }
+        } else {
+            loadJobs.remove("ergo_zone")?.cancel()
+            ergoZoneEntity?.destroy(true)
+            ergoZoneEntity = null
+        }
+
+        // Sync 3D selection halo around selected furniture footprint
+        val selected = items.firstOrNull { it.id == selectedItemId }
+        if (showZones && selected != null) {
+            val cat = FurnitureCatalog.get(selected.catalogId)
+            val radiusScale = (max(cat.widthM, cat.depthM) * 0.62f / 0.46f).coerceIn(0.65f, 1.75f)
+            val existingHalo = selectionRingEntity
+            if (existingHalo != null) {
+                applyTransform(existingHalo, selected.x, 0.0f, selected.z, selected.yawDeg, radiusScale)
+            } else if (loadJobs["selection_ring"]?.isActive != true) {
+                loadJobs["selection_ring"] = scope.launch {
+                    var loaded: Entity? = null
+                    try {
+                        val ring = Entity.loadSuspend(RoomPresets.SELECTION_RING_ASSET)
+                        loaded = ring
+                        ring.setName("selection_floor_halo")
+                        applyTransform(ring, selected.x, 0.0f, selected.z, selected.yawDeg, radiusScale)
+                        sceneRoot.addChild(ring)
+                        selectionRingEntity = ring
+                        loaded = null
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed loading selection_ring", e)
+                    } finally {
+                        loaded?.destroy(true)
+                    }
+                }
+            }
+        } else {
+            loadJobs.remove("selection_ring")?.cancel()
+            selectionRingEntity?.destroy(true)
+            selectionRingEntity = null
+        }
+
         // Sync floating 3D AI Audit beacons above audited items
         val desiredPins = if (showPins) {
             items.mapNotNull { item ->
@@ -139,6 +220,7 @@ private class RoomSceneController {
             loadJobs.remove("pin_$id")?.cancel()
             beaconEntities.remove(id)?.destroy(true)
             beaconAssets.remove(id)
+            beaconBasePos.remove(id)
         }
 
         desiredPins.forEach { (item, severity) ->
@@ -149,6 +231,8 @@ private class RoomSceneController {
             }
             val cat = FurnitureCatalog.get(item.catalogId)
             val pinY = item.y + cat.heightM * item.scale + 0.16f
+            beaconBasePos[item.id] = Vector3(item.x, pinY, item.z)
+
             val existingPin = beaconEntities[item.id]
             if (existingPin != null && beaconAssets[item.id] == assetUri) {
                 applyTransform(existingPin, item.x, pinY, item.z, item.yawDeg, 1f)
@@ -180,6 +264,19 @@ private class RoomSceneController {
         }
     }
 
+    /** Subtle sinusoidal hover & rotation on active 3D AI beacons (runs on main thread). */
+    fun tickBeacons(phaseRad: Float) {
+        var idx = 0
+        beaconEntities.forEach { (itemId, entity) ->
+            val base = beaconBasePos[itemId] ?: return@forEach
+            val offsetPhase = phaseRad + idx * 0.85f
+            val bobY = base.y + 0.024f * sin(offsetPhase.toDouble()).toFloat()
+            val spinYaw = ((offsetPhase * 32f) % 360f)
+            applyTransform(entity, base.x, bobY, base.z, spinYaw, 1f)
+            idx++
+        }
+    }
+
     fun close() {
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
@@ -187,6 +284,11 @@ private class RoomSceneController {
         furnitureEntities.clear()
         beaconEntities.values.forEach { it.destroy(true) }
         beaconEntities.clear()
+        beaconBasePos.clear()
+        selectionRingEntity?.destroy(true)
+        selectionRingEntity = null
+        ergoZoneEntity?.destroy(true)
+        ergoZoneEntity = null
         root?.destroy(true)
         root = null
         convertDeltaToMeters = null
@@ -219,10 +321,17 @@ private fun Entity.enableInteractiveHierarchy() {
     getChildren().forEach { it.enableInteractiveHierarchy() }
 }
 
+private fun lerpAngleDeg(fromDeg: Float, toDeg: Float, t: Float): Float {
+    var diff = ((toDeg - fromDeg) % 360f + 540f) % 360f - 180f
+    if (diff < -180f) diff += 360f
+    return ((fromDeg + diff * t) % 360f + 360f) % 360f
+}
+
 @Composable
 fun HomeStage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val audioPlayer = LocalAudioEffectPlayer.current
     val controller = remember { RoomSceneController() }
 
     val initialPreset = remember { RoomPresets.all.first() }
@@ -231,8 +340,10 @@ fun HomeStage() {
     var selectedItemId by remember { mutableStateOf<String?>(initialPreset.items.firstOrNull()?.id) }
     var selectedGoal by remember { mutableStateOf(DesignGoal.ERGONOMICS) }
     var showPins by remember { mutableStateOf(true) }
+    var showZones by remember { mutableStateOf(true) }
     var isAuditing by remember { mutableStateOf(false) }
     var spawnCounter by remember { mutableIntStateOf(2) }
+    var transitionJob by remember { mutableStateOf<Job?>(null) }
     var auditResult by remember {
         mutableStateOf(SpatialAuditEngine.analyze(initialPreset.items, DesignGoal.ERGONOMICS))
     }
@@ -244,20 +355,67 @@ fun HomeStage() {
         auditResult = SpatialAuditEngine.analyze(updatedItems, goal)
     }
 
+    /** Smoothly glides matching 3D furniture across the floor using ease-out cubic interpolation. */
+    fun animateToLayout(targetItems: List<PlacedItem>, onDone: () -> Unit = {}) {
+        transitionJob?.cancel()
+        val startById = latestItems.value.associateBy { it.id }
+        val steps = 22
+        val stepDelayMs = 26L
+        transitionJob = scope.launch {
+            for (step in 1..steps) {
+                val u = step.toFloat() / steps.toFloat()
+                val eased = 1f - (1f - u).toDouble().pow(3.0).toFloat()
+                val frame = targetItems.map { target ->
+                    val start = startById[target.id]
+                    if (start != null && start.catalogId == target.catalogId) {
+                        target.copy(
+                            x = start.x + (target.x - start.x) * eased,
+                            y = start.y + (target.y - start.y) * eased,
+                            z = start.z + (target.z - start.z) * eased,
+                            yawDeg = lerpAngleDeg(start.yawDeg, target.yawDeg, eased),
+                        )
+                    } else {
+                        target
+                    }
+                }
+                items = frame
+                if (step < steps) delay(stepDelayMs)
+            }
+            items = targetItems
+            refreshLocalAudit(targetItems)
+            onDone()
+        }
+    }
+
     fun triggerAiAudit(targetItems: List<PlacedItem> = latestItems.value, goal: DesignGoal = latestGoal.value) {
         isAuditing = true
         scope.launch {
             try {
                 auditResult = FrontierSpatialCopilot.auditAndRedesign(targetItems, goal)
                 showPins = true
+                audioPlayer.playSystem(SpatialSoundEffect.StateSuccess)
             } finally {
                 isAuditing = false
             }
         }
     }
 
+    // Gentle live beacon animation loop (~20 Hz — lightweight on CPU/GPU)
+    LaunchedEffect(controller, showPins) {
+        if (!showPins) return@LaunchedEffect
+        var phase = 0f
+        while (isActive) {
+            controller.tickBeacons(phase)
+            phase = (phase + 0.14f) % (2f * PI.toFloat())
+            delay(50L)
+        }
+    }
+
     DisposableEffect(controller) {
-        onDispose { controller.close() }
+        onDispose {
+            transitionJob?.cancel()
+            controller.close()
+        }
     }
 
     val severityByItemId = remember(auditResult) {
@@ -277,7 +435,10 @@ fun HomeStage() {
                     targetedToEntity = TargetEntity.any { controller.itemIdForHit(it) != null },
                 ) { event ->
                     controller.itemIdForHit(event.targetEntity)?.let { hitId ->
-                        selectedItemId = hitId
+                        if (selectedItemId != hitId) {
+                            selectedItemId = hitId
+                            audioPlayer.playSystem(SpatialSoundEffect.StateSelected)
+                        }
                     }
                 }
             }
@@ -288,12 +449,13 @@ fun HomeStage() {
                 ) { event ->
                     val hitId = controller.itemIdForHit(event.targetEntity) ?: return@detectSpatialDragGesture
                     val deltaM = controller.convertDeltaToMeters?.invoke(event.dragAmount) ?: return@detectSpatialDragGesture
+                    transitionJob?.cancel()
                     selectedItemId = hitId
                     val updated = latestItems.value.map { item ->
                         if (item.id == hitId) {
                             item.copy(
                                 x = (item.x + deltaM.x).coerceIn(-2.0f, 2.0f),
-                                z = (item.z + deltaM.z).coerceIn(-3.0f, -1.0f),
+                                z = (item.z + deltaM.z).coerceIn(-3.4f, -1.2f),
                             )
                         } else {
                             item
@@ -316,9 +478,9 @@ fun HomeStage() {
                     totalBudgetEur = SpatialAuditEngine.totalBudgetEur(items),
                     onSelectPreset = { preset ->
                         activePresetId = preset.id
-                        items = preset.items
                         selectedItemId = preset.items.firstOrNull()?.id
-                        refreshLocalAudit(preset.items)
+                        audioPlayer.playSystem(SpatialSoundEffect.StateSelected)
+                        animateToLayout(preset.items)
                     },
                     onSpawnCatalogItem = { cat ->
                         val nextId = "${cat.id}_${spawnCounter++}"
@@ -328,15 +490,19 @@ fun HomeStage() {
                             catalogId = cat.id,
                             x = offsetX,
                             y = cat.defaultY,
-                            z = if (cat.id == "acoustic_panel") -2.74f else -1.85f,
+                            z = if (cat.id == "acoustic_panel") -3.22f else -2.25f,
                             yawDeg = 0f,
                         )
                         val updated = items + spawned
                         items = updated
                         selectedItemId = nextId
+                        audioPlayer.playSystem(SpatialSoundEffect.StateSuccess)
                         refreshLocalAudit(updated)
                     },
-                    onSelectItem = { id -> selectedItemId = id },
+                    onSelectItem = { id ->
+                        selectedItemId = id
+                        audioPlayer.playSystem(SpatialSoundEffect.StateSelected)
+                    },
                     onRotateSelected = { deltaDeg ->
                         val targetId = selectedItemId ?: return@StudioConsolePanel
                         val updated = items.map {
@@ -352,7 +518,7 @@ fun HomeStage() {
                             if (it.id == targetId) {
                                 it.copy(
                                     x = (it.x + dx).coerceIn(-2.0f, 2.0f),
-                                    z = (it.z + dz).coerceIn(-3.0f, -1.0f),
+                                    z = (it.z + dz).coerceIn(-3.4f, -1.2f),
                                 )
                             } else it
                         }
@@ -364,10 +530,11 @@ fun HomeStage() {
                         val desk = items.firstOrNull { it.catalogId == "standing_desk" } ?: return@StudioConsolePanel
                         val updated = items.map {
                             if (it.id == targetId) {
-                                it.copy(x = desk.x, y = 0.754f, z = desk.z - 0.08f, yawDeg = desk.yawDeg)
+                                it.copy(x = desk.x, y = 0.754f, z = desk.z - 0.09f, yawDeg = desk.yawDeg)
                             } else it
                         }
                         items = updated
+                        audioPlayer.playSystem(SpatialSoundEffect.StateSuccess)
                         refreshLocalAudit(updated)
                     },
                     onDeleteSelected = {
@@ -375,6 +542,7 @@ fun HomeStage() {
                         val updated = items.filterNot { it.id == targetId }
                         items = updated
                         selectedItemId = updated.firstOrNull()?.id
+                        audioPlayer.playSystem(SpatialSoundEffect.OpClose)
                         refreshLocalAudit(updated)
                     },
                 )
@@ -390,20 +558,34 @@ fun HomeStage() {
                     selectedGoal = selectedGoal,
                     isAuditing = isAuditing,
                     showPins = showPins,
+                    showZones = showZones,
                     onSelectGoal = { goal ->
                         selectedGoal = goal
+                        audioPlayer.playSystem(SpatialSoundEffect.StateSelected)
                         refreshLocalAudit(items, goal)
                     },
                     onRunAudit = { triggerAiAudit() },
                     onApplyRedesign = {
                         val redesigned = auditResult.redesignedItems
-                        items = redesigned
                         activePresetId = "ai_redesigned"
                         showPins = true
-                        refreshLocalAudit(redesigned)
+                        showZones = true
+                        animateToLayout(redesigned) {
+                            audioPlayer.playSystem(SpatialSoundEffect.StateSuccess)
+                        }
                     },
-                    onTogglePins = { showPins = !showPins },
-                    onFocusItem = { itemId -> selectedItemId = itemId },
+                    onTogglePins = {
+                        showPins = !showPins
+                        audioPlayer.playSystem(if (showPins) SpatialSoundEffect.StateOn else SpatialSoundEffect.StateOff)
+                    },
+                    onToggleZones = {
+                        showZones = !showZones
+                        audioPlayer.playSystem(if (showZones) SpatialSoundEffect.StateOn else SpatialSoundEffect.StateOff)
+                    },
+                    onFocusItem = { itemId ->
+                        selectedItemId = itemId
+                        audioPlayer.playSystem(SpatialSoundEffect.StateSelected)
+                    },
                 )
             }
         },
@@ -426,7 +608,6 @@ fun HomeStage() {
                 Vector3(end.x - origin.x, end.y - origin.y, end.z - origin.z)
             }
 
-            // Position the two curved-wing SpatialUI floating panels cleanly framing the 3D workstation
             attachments.entity("studio_console")?.let { panel ->
                 panel.setName("panel_studio_console")
                 applyTransform(panel, x = -1.60f, y = 1.48f, z = -2.18f, yawDeg = 24f, scale = 1f)
@@ -438,10 +619,10 @@ fun HomeStage() {
                 rootEntity.addChild(panel)
             }
 
-            controller.syncScene(scope, items, severityByItemId, showPins)
+            controller.syncScene(scope, items, selectedItemId, severityByItemId, showPins, showZones)
         },
         update = { _, _ ->
-            controller.syncScene(scope, items, severityByItemId, showPins)
+            controller.syncScene(scope, items, selectedItemId, severityByItemId, showPins, showZones)
         },
     )
 }

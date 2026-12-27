@@ -6,7 +6,12 @@ Built natively on **PICO Spatial SDK 6.3.4 (Android / Kotlin)** with procedural 
 
 > Submitted for **PICO Space Program: Build with AI** — Track A (Android / Native Spatial SDK) · University Cup (Universität Hildesheim) · Best Use of Agentic Workflow · Best Use of Frontier Models.
 
-![RoomCraft Spatial running live on PICO OS 6.3.1 Emulator](docs/screenshots/roomcraft_draft_audit.png)
+### Live Before → After Verification on PICO OS 6.3.1 Emulator
+Captured autonomously by [`agent-harness/verify_spatial.py`](agent-harness/verify_spatial.py) using `pico-cli interact act` (`actionId=16` click on **Apply Redesign**) and `pico-cli capture screenshot --spatial --size 1920x1080`:
+
+| Before AI Audit (`59/100` · 3 Critical Defects) | After 1-Tap AI Redesign (`100/100` · All Pass) |
+| :---: | :---: |
+| ![Before AI Audit 59/100](docs/screenshots/before_audit_59.png) | ![After AI Redesign 100/100](docs/screenshots/after_redesign_100.png) |
 
 ---
 

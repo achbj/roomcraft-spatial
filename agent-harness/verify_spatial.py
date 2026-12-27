@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Closed-Loop Spatial Agentic Verification Harness for RoomCraft Spatial.
+"""Closed-Loop Spatial Agentic Verification Harness v2 for RoomCraft Spatial.
 
 Automates:
   1. Static SpatialUI compliance audit (PicoTheme required, zero Material/Material3)
   2. Unit tests (SpatialAuditEngineTest) + Debug APK build
   3. PICO OS 6 Emulator status gate + guest memory health check
   4. APK install + foreground launch + logcat crash scan
-  5. Spatial compositor PNG capture (--spatial --size 1920x1080) + pixel/size validation
-  6. Structured JSON verification report for iterative agent self-repair
+  5. Before-state 1920x1080 spatial render capture (Draft Audit: 59/100)
+  6. Semantic UI verification via `pico-cli interact query` & live click on "Apply Redesign"
+  7. After-state 1920x1080 spatial render capture (AI Redesigned: 100/100)
+  8. Structured JSON verification receipt for iterative agent self-repair
 """
 
 from __future__ import annotations
@@ -19,7 +21,6 @@ import re
 import struct
 import subprocess
 import time
-import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -64,7 +65,6 @@ def parse_json_output(stdout: str) -> Optional[Dict[str, Any]]:
     try:
         return json.loads(text)
     except json.JSONDecodeError:
-        # Handle progress JSONL lines before final JSON object
         idx = text.rfind("\n{")
         if idx != -1:
             try:
@@ -100,7 +100,6 @@ def inspect_png_header(png_path: Path) -> Dict[str, Any]:
     if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
         return {"valid": False, "reason": "invalid PNG signature", "bytes": len(data)}
     width, height, bit_depth, color_type = struct.unpack(">IIBB", data[16:26])
-    # Quick scan of IDAT payload variance (sample bytes after zlib decompress of first chunk)
     return {
         "valid": width >= 1280 and height >= 720 and len(data) > 50_000,
         "width": width,
@@ -111,12 +110,39 @@ def inspect_png_header(png_path: Path) -> Dict[str, Any]:
     }
 
 
+def capture_spatial(device_id: str, out_path: Path) -> Dict[str, Any]:
+    code, _, _, sec = run_cmd(
+        [
+            "pico-cli",
+            "capture",
+            "screenshot",
+            "--device",
+            device_id,
+            "--spatial",
+            "--size",
+            "1920x1080",
+            "--out",
+            str(out_path),
+            "--replace",
+            "--format",
+            "json",
+        ]
+    )
+    info = inspect_png_header(out_path)
+    return {
+        "passed": code == 0 and info.get("valid", False),
+        "elapsedSec": sec,
+        "path": str(out_path),
+        **info,
+    }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run closed-loop verification on RoomCraft Spatial")
+    parser = argparse.ArgumentParser(description="Run closed-loop E2E verification on RoomCraft Spatial")
     parser.add_argument("--avd", default=DEFAULT_AVD, help="Managed PICO AVD name")
     parser.add_argument("--skip-build", action="store_true", help="Skip Gradle test & build")
     parser.add_argument("--keep-emulator", action="store_true", help="Keep emulator running after verify")
-    parser.add_argument("--wait-sec", type=int, default=6, help="Seconds after launch before spatial capture")
+    parser.add_argument("--wait-sec", type=int, default=7, help="Seconds after launch before capture")
     args = parser.parse_args()
 
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -153,13 +179,13 @@ def main() -> int:
 
     # 3. Emulator status gate -> start if offline
     started_here = False
-    code, out, err, _ = run_cmd(["pico-cli", "emulator", "status", "--format", "json"])
+    code, out, _, _ = run_cmd(["pico-cli", "emulator", "status", "--format", "json"])
     status_json = parse_json_output(out) or {}
     adb_online = bool(status_json.get("data", {}).get("adbOnline"))
     device_id = status_json.get("data", {}).get("adbDeviceId")
 
     if not adb_online:
-        code, out, err, secs = run_cmd(
+        code, out, _, secs = run_cmd(
             ["pico-cli", "emulator", "start", "--avd", args.avd, "--format", "json"],
             timeout=240,
         )
@@ -196,14 +222,13 @@ def main() -> int:
             "runtimePssKb": pss_kb,
         }
 
-        # Clear logcat before launch
         run_cmd(["pico-cli", "shell", "--device", device_id, "--", "logcat", "-c"])
 
         # 5. Install & Launch APK
-        code_i, out_i, _, sec_i = run_cmd(
+        code_i, _, _, sec_i = run_cmd(
             ["pico-cli", "app", "install", str(APK_PATH), "--device", device_id, "--format", "json"]
         )
-        code_l, out_l, _, sec_l = run_cmd(
+        code_l, _, _, sec_l = run_cmd(
             ["pico-cli", "app", "launch", PACKAGE_NAME, "--device", device_id, "--format", "json"]
         )
         time.sleep(args.wait_sec)
@@ -211,49 +236,103 @@ def main() -> int:
         _, act_out, _, _ = run_cmd(
             ["pico-cli", "shell", "--device", device_id, "--", "dumpsys", "activity", "activities"]
         )
-        in_foreground = f"topResumedActivity=ActivityRecord" in act_out and PACKAGE_NAME in act_out
+        in_foreground = "topResumedActivity=ActivityRecord" in act_out and PACKAGE_NAME in act_out
 
+        # 6. Capture BEFORE (Draft Audit: 59/100)
+        before_path = ARTIFACTS_DIR / "before_audit_59.png"
+        report["checks"]["captureBeforeAudit"] = capture_spatial(device_id, before_path)
+
+        # 7. Semantic UI query + live click on "Apply Redesign" Button via pico-cli interact
+        code_q1, out_q1, _, sec_q1 = run_cmd(
+            ["pico-cli", "interact", "query", "--device", device_id, "--package", PACKAGE_NAME, "--format", "json"],
+            timeout=60,
+        )
+        q1_json = parse_json_output(out_q1) or {}
+        controls = (q1_json.get("data") or {}).get("controls") or []
+        has_before_score = "59/100" in out_q1
+        apply_node = next(
+            (
+                c
+                for c in controls
+                if isinstance(c, dict)
+                and "apply" in str(c.get("name", "")).lower()
+                and "redesign" in str(c.get("name", "")).lower()
+                and ("click" in (c.get("actions") or []) or c.get("role") == "Button")
+            ),
+            None,
+        )
+
+        act_cmd = [
+            "pico-cli",
+            "interact",
+            "act",
+            "--device",
+            device_id,
+            "--package",
+            PACKAGE_NAME,
+            "--action",
+            "click",
+            "--timeout-ms",
+            "2000",
+            "--format",
+            "json",
+        ]
+        if apply_node and apply_node.get("node"):
+            click_action = next(
+                (a for a in (apply_node.get("actions") or []) if isinstance(a, dict) and a.get("key") == "click"),
+                None,
+            )
+            action_id = str(click_action["id"]) if click_action and "id" in click_action else "16"
+            act_cmd.extend(["--node", str(apply_node["node"]), "--action-id", action_id])
+        else:
+            act_cmd.extend(["--text", "Apply AI Redesign Apply Redesign", "--role", "Button"])
+
+        code_act, out_act, err_act, sec_act = run_cmd(act_cmd, timeout=60)
+        act_json = parse_json_output(out_act) or {}
+        act_data = act_json.get("data") if isinstance(act_json.get("data"), dict) else {}
+        time.sleep(2.5)  # Allow 650ms smooth 3D glide animation + emerald beacons to settle
+
+        code_q2, out_q2, _, sec_q2 = run_cmd(
+            ["pico-cli", "interact", "query", "--device", device_id, "--package", PACKAGE_NAME, "--format", "json"],
+            timeout=60,
+        )
+        has_after_score = "100/100" in out_q2
+
+        report["checks"]["semanticInteractRedesign"] = {
+            "passed": code_act == 0 and has_before_score and has_after_score,
+            "publishedControlsCount": len(controls),
+            "matchedApplyNode": apply_node,
+            "queryBeforeSec": sec_q1,
+            "hasBeforeScore59": has_before_score,
+            "actExitCode": code_act,
+            "actSec": sec_act,
+            "actStatus": act_json.get("tool_status"),
+            "actChanged": act_data.get("changed"),
+            "actVerified": act_data.get("verified"),
+            "actErrors": act_json.get("errors"),
+            "queryAfterSec": sec_q2,
+            "hasAfterScore100": has_after_score,
+            "stderrTail": err_act[-200:] if err_act else "",
+        }
+
+        # 8. Capture AFTER (AI Redesigned: 100/100)
+        after_path = ARTIFACTS_DIR / "after_redesign_100.png"
+        report["checks"]["captureAfterRedesign"] = capture_spatial(device_id, after_path)
+
+        # 9. Final logcat crash scan across the entire launch + interact + animation lifecycle
         _, log_out, _, _ = run_cmd(
             ["pico-cli", "shell", "--device", device_id, "--", "logcat", "-d", "-v", "brief"]
         )
         crash_lines = [
             ln for ln in log_out.splitlines()
-            if ("FATAL EXCEPTION" in ln or "RoomCraftStage" in ln and "E/" in ln)
+            if ("FATAL EXCEPTION" in ln or ("RoomCraftStage" in ln and "E/" in ln))
         ]
-
         report["checks"]["installAndLaunch"] = {
             "passed": code_i == 0 and code_l == 0 and in_foreground and not crash_lines,
             "installSec": sec_i,
             "launchSec": sec_l,
             "inForeground": in_foreground,
             "crashLines": crash_lines[:10],
-        }
-
-        # 6. Spatial screenshot capture & PNG validation
-        shot_path = ARTIFACTS_DIR / "spatial_front_view.png"
-        code_s, out_s, _, sec_s = run_cmd(
-            [
-                "pico-cli",
-                "capture",
-                "screenshot",
-                "--device",
-                device_id,
-                "--spatial",
-                "--size",
-                "1920x1080",
-                "--out",
-                str(shot_path),
-                "--replace",
-                "--format",
-                "json",
-            ]
-        )
-        png_info = inspect_png_header(shot_path)
-        report["checks"]["spatialCapture"] = {
-            "passed": code_s == 0 and png_info.get("valid", False),
-            "elapsedSec": sec_s,
-            "path": str(shot_path),
-            **png_info,
         }
 
         report["passed"] = all(c.get("passed", False) for c in report["checks"].values())

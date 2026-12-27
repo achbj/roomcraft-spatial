@@ -176,6 +176,8 @@ object FurnitureCatalog {
 object RoomPresets {
     const val AUDIT_PIN_WARN_ASSET = "asset://models/audit_pin_warn.usdz"
     const val AUDIT_PIN_OK_ASSET = "asset://models/audit_pin_ok.usdz"
+    const val SELECTION_RING_ASSET = "asset://models/selection_ring.usdz"
+    const val ERGO_ZONE_ASSET = "asset://models/ergo_zone.usdz"
 
     val all: List<RoomPreset> = listOf(
         // Default preset intentionally showcases real spatial defects for live AI Audit -> Redesign demo!
